@@ -651,6 +651,28 @@
         </table>
       </div>
     </section>
+
+    <section class="table-wrap" style="margin-top:16px">
+      <div style="padding:12px 14px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
+        <strong>📲 Historial de Solicitudes / Movimientos EMACRUZ</strong>
+        <span id="emacruzHistoryCount" class="sync-status">0 movimientos</span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Fecha Ejec.</th>
+            <th>ID / Contenedor</th>
+            <th>Tipo Solicitud</th>
+            <th>Canal</th>
+            <th>Fiscal / Solicitante</th>
+            <th>Motivo</th>
+            <th>Origen → Destino</th>
+            <th>Captura WA</th>
+          </tr>
+        </thead>
+        <tbody id="emacruzHistoryBody"></tbody>
+      </table>
+    </section>
   </div>
 
   <!-- Modal Edición / Creación / Orden EMACRUZ -->
@@ -1810,11 +1832,72 @@
       }
     }
 
+    function renderEmacruzHistory() {
+      const histBody = document.getElementById('emacruzHistoryBody');
+      const histCount = document.getElementById('emacruzHistoryCount');
+      if (!histBody || !histCount) return;
+
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const canalFilter = document.getElementById('filterCanal').value;
+
+      const movs = (Array.isArray(movementsCache) ? [...movementsCache] : [])
+        .reverse()
+        .filter(m => {
+          const canal = String(m.CANAL_SOLICITUD || '').trim();
+          const sol = String(m.SOLICITADO_POR || '').trim();
+          const motivo = String(m.MOTIVO_ORDEN || '').trim();
+          const tipoSol = String(m.TIPO_SOLICITUD || '').trim();
+          const hasOrderData = Boolean(
+            sol || motivo || m.FOTO_ORDEN_WA ||
+            (canal && canal !== 'Interno') ||
+            (tipoSol && tipoSol !== 'Nuevo Punto')
+          );
+          if (!hasOrderData) return false;
+          if (canalFilter && canal !== canalFilter) return false;
+          if (q) {
+            const hay = [
+              m.ID_CONTENEDOR, m.CODIGO, m.ID_MOVIMIENTO,
+              tipoSol, canal, sol, motivo,
+              m.UBICACION_ORIGEN, m.UBICACION_DESTINO
+            ].join(' ').toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+      histCount.textContent = `${movs.length} solicitudes`;
+      histBody.innerHTML = movs.map(m => {
+        const idCont = m.ID_CONTENEDOR || m.CODIGO || m.ID_MOVIMIENTO || '-';
+        const tipoSol = m.TIPO_SOLICITUD || '-';
+        const canal = m.CANAL_SOLICITUD || '-';
+        const fiscal = m.SOLICITADO_POR || '-';
+        const motivo = m.MOTIVO_ORDEN || '-';
+        const origen = m.UBICACION_ORIGEN || '-';
+        const destino = m.UBICACION_DESTINO || '-';
+        const fecha = normalizeDateIso(m.FECHA_EJECUCION || m.FECHA_SOLICITUD || m.ACTUALIZADO || '');
+        const hasWa = m.FOTO_ORDEN_WA ? '💬 Sí' : '—';
+
+        return `
+          <tr>
+            <td>${fecha || '-'}</td>
+            <td><strong>${idCont}</strong></td>
+            <td><span class="pill pill-wa">${tipoSol}</span></td>
+            <td>${canal}</td>
+            <td>${fiscal}</td>
+            <td>${motivo}</td>
+            <td>${origen} → ${destino}</td>
+            <td>${hasWa}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
     function render() {
       updateFilterOptions();
       autoConnectDistritoFromSelection();
       const filtered = getFilteredRecords();
       renderSummaryMatrix(filtered);
+      renderEmacruzHistory();
 
       if (filtered.length === 1) {
         renderDetail(filtered[0]);
